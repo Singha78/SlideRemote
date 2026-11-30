@@ -89,7 +89,7 @@ class App(ctk.CTk):
     def __init__(self):
         super().__init__()
         ctk.set_appearance_mode("dark")
-        self.withdraw()
+        # Ne pas appeler withdraw() ici : customtkinter ne réaffiche alors jamais la fenêtre.
         self.title("SlideRemote")
         self.configure(fg_color=BG)
         self._place_window(920, 850)
@@ -130,7 +130,6 @@ class App(ctk.CTk):
         self.log("Serveur démarré sur le port %d" % self.port)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(300, self._tick)
-        self.deiconify()
 
     def _place_window(self, width, height):
         """Centre la fenêtre dans la zone de travail (hors barre des tâches)."""
@@ -394,6 +393,32 @@ class App(ctk.CTk):
         self.after(150, self.destroy)
 
 
+def focus_existing_instance():
+    """Si SlideRemote est déjà ouvert, ramène sa fenêtre au premier plan."""
+    try:
+        import win32con
+        import win32gui
+        hwnd = win32gui.FindWindow("TkTopLevel", "SlideRemote")
+        if not hwnd:
+            return False
+        win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+        win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+        try:
+            win32gui.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
+
+
+def port_in_use(port):
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def main():
     try:
         # Netteté sur les écrans haute résolution
@@ -401,6 +426,8 @@ def main():
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:
         pass
+    if port_in_use(int(srv.load_config()["port"])) and focus_existing_instance():
+        return
     app = App()
     app.mainloop()
 
