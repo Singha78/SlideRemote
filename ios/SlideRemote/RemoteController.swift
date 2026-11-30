@@ -79,6 +79,20 @@ final class RemoteController: ObservableObject {
         }
     }
 
+    /// Lien du QR code affiché par l'app PC : slideremote://connect?host=…&port=…&pin=…
+    func handle(url: URL) {
+        guard url.scheme?.lowercased() == "slideremote",
+              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        let items = comps.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        guard let newHost = value("host"), !newHost.isEmpty else { return }
+        if showRemote { disconnect() }
+        host = newHost
+        if let p = value("port"), let portNumber = Int(p) { port = portNumber }
+        if let newPin = value("pin") { pin = newPin }
+        Task { await connect() }
+    }
+
     func disconnect() {
         pollTask?.cancel()
         pollTask = nil

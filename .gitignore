@@ -6,3 +6,7 @@ dist/
 __pycache__/
 pc-server/slideremote_config.json
 .DS_Store
+*.exe
+pc-server/dist/
+pc-server/build/
+*.spec

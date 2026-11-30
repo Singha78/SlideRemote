@@ -23,12 +23,16 @@ iPhone (app SlideRemote)  ──Wi-Fi──►  PC Windows (Lancer_SlideRemote.b
 
 ## 1. Côté PC (Windows)
 
-Il faut Python 3 (déjà installé sur ce PC) et PowerPoint.
-
-1. Double-cliquez sur `pc-server/Lancer_SlideRemote.bat` (il installe `pywin32` si besoin).
-2. La fenêtre affiche **l'adresse IP**, le **port** (8765) et le **code PIN**.
-   - Le PIN est conservé dans `pc-server/slideremote_config.json` ; vous pouvez le modifier dans ce fichier.
-3. Au premier lancement, Windows demande d'autoriser Python dans le pare-feu : cochez **Réseaux privés**.
+1. Double-cliquez sur **`SlideRemote.exe`** (rien à installer, Python n'est pas nécessaire).
+2. La fenêtre affiche **l'adresse IP**, le **port** (8765), le **code PIN** et un **QR code** :
+   scannez-le avec l'appareil photo de l'iPhone pour ouvrir l'app et vous connecter directement.
+   Elle montre aussi en direct la présentation ouverte, la diapo en cours, si l'iPhone est connecté
+   et l'historique des commandes.
+   - Bouton « Nouveau code PIN » pour en changer. Le réglage est conservé dans `%APPDATA%\SlideRemote\config.json`.
+   - Windows peut afficher « Windows a protégé votre ordinateur » (exe non signé) : « Informations complémentaires » puis « Exécuter quand même ».
+   - Pour recompiler l'exe après une modification : `pc-server/Compiler_exe.bat`.
+   - Sans l'exe, `pc-server/Lancer_SlideRemote.bat` lance la même chose en mode console (nécessite Python).
+3. Au premier lancement, Windows demande d'autoriser SlideRemote dans le pare-feu : cochez **Réseaux privés**.
    - Votre Wi-Fi doit être en profil « Privé » (Paramètres > Réseau et Internet > Wi-Fi > propriétés).
    - Si l'iPhone ne trouve pas le PC, ajoutez la règle à la main (PowerShell en administrateur) :
      ```powershell
@@ -63,8 +67,9 @@ Ensuite, chaque `git push` produit un nouvel IPA. Le workflow est aussi lançabl
 ## 4. Utilisation
 
 1. PC et iPhone sur **le même Wi-Fi** (ou le PC branché sur le partage de connexion de l'iPhone).
-2. Ouvrez la présentation dans PowerPoint et lancez `Lancer_SlideRemote.bat`.
-3. Dans l'app, touchez **Rechercher le PC sur le Wi-Fi** (ou tapez l'adresse IP), saisissez le PIN, puis **Se connecter**.
+2. Ouvrez la présentation dans PowerPoint et lancez `SlideRemote.exe`.
+3. Scannez le QR code avec l'appareil photo de l'iPhone, puis touchez « Ouvrir dans SlideRemote ».
+   Ou bien, dans l'app : **Rechercher le PC sur le Wi-Fi** (ou tapez l'adresse IP), saisissez le PIN, puis **Se connecter**.
    - Au premier lancement, iOS demande l'accès au **réseau local** : acceptez. Si vous refusez, réactivez-le dans Réglages > Confidentialité et sécurité > Réseau local.
 4. Bouton **Diaporama** pour lancer la projection, puis « Suivante » pour avancer.
 5. **Notes** : ✎ modifie la note de la diapo affichée ; « Notes » ouvre toutes les diapos pour les remplir à l'avance.
@@ -74,9 +79,12 @@ Ensuite, chaque `git push` produit un nouvel IPA. Le workflow est aussi lançabl
 
 ```
 SlideRemote/
-├─ pc-server/                 Serveur Windows (Python + COM PowerPoint)
-│  ├─ slideremote_server.py
-│  └─ Lancer_SlideRemote.bat
+├─ SlideRemote.exe            App PC prête à lancer (non versionnée dans Git)
+├─ pc-server/                 Code de l'app PC (Python + COM PowerPoint)
+│  ├─ slideremote_app.py      Interface graphique (customtkinter)
+│  ├─ slideremote_server.py   Serveur HTTP + pilotage PowerPoint
+│  ├─ Compiler_exe.bat        Recompile SlideRemote.exe
+│  └─ Lancer_SlideRemote.bat  Version console
 ├─ ios/                       App iPhone (SwiftUI, iOS 16+)
 │  ├─ project.yml             Projet XcodeGen (le .xcodeproj est généré au build)
 │  └─ SlideRemote/*.swift

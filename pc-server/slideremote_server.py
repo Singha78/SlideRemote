@@ -31,7 +31,9 @@ VERSION = "1.0"
 APP_ID = "SlideRemote"
 DEFAULT_PORT = 8765
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG_PATH = os.path.join(HERE, "slideremote_config.json")
+CONFIG_DIR = os.path.join(os.environ.get("APPDATA") or HERE, "SlideRemote")
+CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
+LEGACY_CONFIG_PATH = os.path.join(HERE, "slideremote_config.json")
 
 # Constantes PowerPoint
 PP_SHOW_RUNNING = 1
@@ -52,13 +54,16 @@ COM_ERRORS = (pywintypes.com_error, AttributeError)
 # --------------------------------------------------------------------------
 def load_config():
     cfg = {}
-    if os.path.exists(CONFIG_PATH):
-        try:
-            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                cfg = json.load(f)
-        except (OSError, ValueError):
-            cfg = {}
     changed = False
+    for path in (CONFIG_PATH, LEGACY_CONFIG_PATH):
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    cfg = json.load(f)
+                changed = path != CONFIG_PATH
+                break
+            except (OSError, ValueError):
+                cfg = {}
     if not str(cfg.get("pin", "")).isdigit():
         cfg["pin"] = f"{secrets.randbelow(10000):04d}"
         changed = True
@@ -67,8 +72,7 @@ def load_config():
         changed = True
     if changed:
         try:
-            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-                json.dump(cfg, f, indent=2)
+            save_config(cfg)
         except OSError:
             pass
     return cfg
@@ -380,10 +384,19 @@ def run_command(action, slide=None):
 # --------------------------------------------------------------------------
 # Serveur HTTP
 # --------------------------------------------------------------------------
+def _print_event(kind, data):
+    if kind == "command" and sys.stdout:
+        print(f"  [{time.strftime('%H:%M:%S')}] {data['action']:<8} -> diapo {data['current']}/{data['total']}")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"{APP_ID}/{VERSION}"
     timeout = 10
     pin = "0000"
+    # Appelé à chaque commande : event_hook("command", {...}) ; remplacé par l'interface graphique.
+    event_hook = staticmethod(_print_event)
+    # Dernière requête authentifiée : {"ip": ..., "time": ...}
+    last_client = {"ip": None, "time": 0.0}
 
     def log_message(self, fmt, *args):  # journal plus discret
         pass
@@ -415,6 +428,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized(query):
             return self._send_json({"ok": False, "error": "Code PIN incorrect."}, 401)
 
+        Handler.last_client = {"ip": self.client_address[0], "time": time.time()}
         try:
             if path == "/api/state" and method == "GET":
                 return self._send_json(build_state())
@@ -440,7 +454,16 @@ class Handler(BaseHTTPRequestHandler):
                 action = str(payload.get("action", ""))
                 state = run_command(action, payload.get("slide"))
                 pres = state.get("presentation") or {}
-                print(f"  [{time.strftime('%H:%M:%S')}] {action:<8} -> diapo {pres.get('current', '?')}/{pres.get('total', '?')}")
+                try:
+                    Handler.event_hook("command", {
+                        "action": action,
+                        "current": pres.get("current", "?"),
+                        "total": pres.get("total", "?"),
+                        "screen": pres.get("screen"),
+                        "ip": self.client_address[0],
+                    })
+                except Exception:
+                    pass
                 return self._send_json(state)
 
             return self._send_json({"ok": False, "error": "Introuvable"}, 404)
@@ -464,19 +487,36 @@ class Handler(BaseHTTPRequestHandler):
         self._handle("POST")
 
 
+def save_config(cfg):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+
+
+class ComHTTPServer(HTTPServer):
+    """Serveur HTTP qui initialise COM dans son propre thread."""
+    allow_reuse_address = False
+
+    def serve_forever(self, poll_interval=0.5):
+        pythoncom.CoInitialize()
+        try:
+            super().serve_forever(poll_interval)
+        finally:
+            pythoncom.CoUninitialize()
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    pythoncom.CoInitialize()
     cfg = load_config()
     port = int(os.environ.get("SLIDEREMOTE_PORT", cfg["port"]))
     Handler.pin = cfg["pin"]
 
     try:
-        httpd = HTTPServer(("0.0.0.0", port), Handler)
+        httpd = ComHTTPServer(("0.0.0.0", port), Handler)
     except OSError as e:
         print(f"Impossible d'ouvrir le port {port} : {e}")
         input("Appuyez sur Entrée pour quitter…")
@@ -497,7 +537,7 @@ def main():
     print(line)
     print("  Sur l'iPhone : même Wi-Fi que ce PC, puis « Rechercher »")
     print("  ou saisissez l'adresse IP. Ctrl+C pour arrêter.")
-    print(f"  (PIN modifiable dans {os.path.basename(CONFIG_PATH)})")
+    print(f"  (PIN modifiable dans {CONFIG_PATH})")
     print(line)
     try:
         httpd.serve_forever()
@@ -505,7 +545,6 @@ def main():
         print("\nArrêt du serveur.")
     finally:
         httpd.server_close()
-        pythoncom.CoUninitialize()
 
 
 if __name__ == "__main__":

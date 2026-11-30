@@ -34,6 +34,10 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLName: com.slideremote.app
+            CFBundleURLSchemes:
+              - slideremote
         NSLocalNetworkUsageDescription: "SlideRemote se connecte à votre PC sur le réseau Wi-Fi pour piloter PowerPoint."
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

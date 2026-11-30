@@ -17,6 +17,7 @@ struct SlideRemoteApp: App {
             HomeView()
                 .environmentObject(notes)
                 .environmentObject(controller)
+                .onOpenURL { url in controller.handle(url: url) }
                 .fullScreenCover(isPresented: $controller.showRemote) {
                     RemoteView()
                         .environmentObject(notes)
