@@ -1,0 +1,54 @@
+name: Build IPA (non signé, pour Sideloadly)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Générer le projet Xcode
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Compiler l'app (sans signature)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SlideRemote.xcodeproj \
+            -scheme SlideRemote \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee xcodebuild.log | grep -E "error:|warning: .*SlideRemote|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/SlideRemote.app
+
+      - name: Afficher les erreurs de compilation
+        if: failure()
+        working-directory: ios
+        run: grep -E "error:" -A3 xcodebuild.log | head -100 || true
+
+      - name: Créer le fichier .ipa
+        run: |
+          mkdir -p dist/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/SlideRemote.app dist/Payload/
+          cd dist && zip -qry SlideRemote.ipa Payload && ls -lh SlideRemote.ipa
+
+      - name: Publier l'IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SlideRemote-ipa
+          path: dist/SlideRemote.ipa
+          if-no-files-found: error

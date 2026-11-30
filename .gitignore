@@ -1,0 +1,8 @@
+ios/build/
+ios/*.xcodeproj/
+ios/SlideRemote/Info.plist
+dist/
+*.ipa
+__pycache__/
+pc-server/slideremote_config.json
+.DS_Store
